@@ -1,0 +1,6 @@
+{
+  "meta": {
+    "title": "Model roles",
+    "description": "Configure models for final writing, quick answers, fact verification, review, and diagnosis in Plugins → Model roles on the plugin page. Choose the everyday chat model with the picker beside the input; unconfigured tools stay unavailable. Model calls made through these roles can incur charges."
+  }
+}
