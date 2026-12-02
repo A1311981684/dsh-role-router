@@ -31,11 +31,13 @@
 
 ### npm
 
-包名：`dsh-role-router`。发布后可直接安装：
+包名：`dsh-role-router`（npmjs.com/package/dsh-role-router）。
 
 ```sh
-npm install dsh-role-router
+dsh plugin --profile <profile> add dsh-role-router
 ```
+
+也可以直接在 DSH 插件页按包名安装。
 
 ### 本地 link
 
