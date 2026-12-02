@@ -1,6 +1,6 @@
 # [plugin-add] dsh-role-router
 
-以下内容可直接粘贴到 dshopen.org 的 `[plugin-add]` issue。
+已提交：https://github.com/polang233/dsh-plugin-index/issues/943
 
 ## 插件地址
 
@@ -37,5 +37,5 @@ English: Assign different models to five DSH roles, with routing hints, local us
 - [x] npm 包 `dsh-role-router@0.1.0` 已发布（暂存发布，等待 npm 账号 2FA 批准后公开）。
 - [x] GitHub 仓库公开：https://github.com/A1311981684/dsh-role-router ，包含 LICENSE、repository 字段和 cordis.patch.yml。
 - [ ] 发布包内包含 `dsh.bundle.patch` 指向的 patch 文件。
-- [ ] `package.json` 已声明 `engines.dsh`。
+- [x] `package.json` 已声明 `engines.dsh`。
 - [x] 三张截图已放入 `docs/market/`，无密钥和账号信息。
