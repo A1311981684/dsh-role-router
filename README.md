@@ -4,7 +4,7 @@
 
 给 DSH 的 5 个角色分别配置模型，按任务自动提示，用量和费用本地统计。
 
-<!-- 市场徽章位置：上架后在此补充。 -->
+[![开放插件市场](https://img.shields.io/endpoint?url=https%3A%2F%2Fdshopen.org%2Fbadge%2Fdsh-role-router.json)](https://dshopen.org/zh/plugins/dsh-role-router/)
 
 ## 截图
 
@@ -28,7 +28,7 @@
 
 ### dshopen 市场
 
-在 dshopen.org 的 Discover 页面搜索 `dsh-role-router` 安装（上架后）。也可以在 DSH 的插件管理页面按 npm 包名安装。
+在 dshopen.org 的 Discover 页面搜索 `dsh-role-router` 安装，或直接打开 https://dshopen.org/zh/plugins/dsh-role-router/ 。也可以在 DSH 的插件管理页面按 npm 包名安装。
 
 ### npm
 
