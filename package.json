@@ -1,6 +1,6 @@
 {
   "name": "dsh-role-router",
-  "version": "0.1.0",
+  "version": "0.1.1",
   "description": "DSH plugin for assigning models to five roles, with routing hints, usage analytics, and configurable local billing.",
   "license": "MIT",
   "author": "Asta Zhao",
