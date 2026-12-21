@@ -323,6 +323,12 @@ window.__ModuleLoader__.load({
         lineHeight: 1.5,
         color: 'var(--dsw-alias-state-error-primary, #d9480f)',
       },
+      warnNote: {
+        marginTop: 8,
+        fontSize: 11,
+        lineHeight: 1.5,
+        color: 'var(--dsw-alias-state-warning-primary, #b26a00)',
+      },
       priceTable: {
         display: 'flex',
         flexDirection: 'column',
@@ -1007,7 +1013,7 @@ window.__ModuleLoader__.load({
       )
     }
 
-    function buildPayload(roles, routerEnabled, dailyLimitValue, billingValue) {
+    function buildPayload(roles, routerEnabled, autoVerifyEnabled, autoVerifyMaxRetriesValue, dailyLimitValue, billingValue) {
       const payload = {}
       for (const role of ROLES) {
         const value = roles[role.key]
@@ -1032,6 +1038,14 @@ window.__ModuleLoader__.load({
         payload[role.key] = entry
       }
       payload.router = { enabled: routerEnabled === true }
+      const maxRetries = Number(String(autoVerifyMaxRetriesValue).trim())
+      if (!Number.isSafeInteger(maxRetries) || maxRetries < 1 || maxRetries > 5) {
+        throw new Error('自动核实最多返工次数必须是 1~5 的整数')
+      }
+      payload.autoVerify = {
+        enabled: autoVerifyEnabled === true,
+        maxRetries,
+      }
       const dailyLimit = Number(String(dailyLimitValue).trim())
       if (!Number.isSafeInteger(dailyLimit) || dailyLimit < 1 || dailyLimit > 200) {
         throw new Error('每日角色调用上限必须是 1~200 的整数')
@@ -1050,6 +1064,8 @@ window.__ModuleLoader__.load({
       const [saveState, setSaveState] = React.useState(null)
       const [reloadKey, setReloadKey] = React.useState(0)
       const [routerEnabled, setRouterEnabled] = React.useState(false)
+      const [autoVerifyEnabled, setAutoVerifyEnabled] = React.useState(false)
+      const [autoVerifyMaxRetries, setAutoVerifyMaxRetries] = React.useState('2')
       const [dailyLimit, setDailyLimit] = React.useState('25')
       const [usage, setUsage] = React.useState(null)
       const [billing, setBilling] = React.useState(blankBilling)
@@ -1071,6 +1087,14 @@ window.__ModuleLoader__.load({
             setOptions({ providers: providersOf(data.options) })
             setRoles(rolesFromSettings(data.settings))
             setRouterEnabled(data.settings?.router?.enabled === true)
+            setAutoVerifyEnabled(data.settings?.autoVerify?.enabled === true)
+            setAutoVerifyMaxRetries(
+              String(
+                Number.isSafeInteger(data.settings?.autoVerify?.maxRetries)
+                  ? data.settings.autoVerify.maxRetries
+                  : 2,
+              ),
+            )
             setDailyLimit(
               String(
                 Number.isSafeInteger(data.settings?.dailyLimit)
@@ -1234,8 +1258,9 @@ window.__ModuleLoader__.load({
 
       const runPricingLookup = async (providerId, action) => {
         const row = providerConfigFor(billing, providerId)
-        if (stringValue(row?.pricingUrl).trim() === '') {
-          setFetchState({ kind: 'error', message: '该供应商未配置价格页地址' })
+        const pricingUrl = stringValue(row?.pricingUrl).trim()
+        if (pricingUrl === '') {
+          setFetchState({ kind: 'error', message: '请先填写价格页地址' })
           return
         }
         setFetchingProvider(providerId)
@@ -1243,21 +1268,49 @@ window.__ModuleLoader__.load({
         setFetchState(null)
         try {
           const data = action === 'ai'
-            ? await requestUrl(PRICING_AI_URL, 'POST', { provider: providerId })
+            ? await requestUrl(PRICING_AI_URL, 'POST', { provider: providerId, url: pricingUrl })
             : await requestUrl(
-              `${PRICING_FETCH_URL}?provider=${encodeURIComponent(providerId)}`,
+              `${PRICING_FETCH_URL}?provider=${encodeURIComponent(providerId)}&url=${encodeURIComponent(pricingUrl)}`,
               'GET',
             )
           const fetchedPrices = isObject(data.prices) ? data.prices : {}
           const mergedCount = mergeProviderPrices(providerId, fetchedPrices)
-          setFetchState({
-            kind: 'ok',
-            message: action === 'ai'
-              ? `AI 查出 ${mergedCount} 个模型价格，记得保存`
-              : (mergedCount === 0
-                ? '该供应商当前没有可用模型（角色里没配），请先在上方角色配置里选择模型'
-                : `已更新 ${mergedCount} 个模型价格`),
-          })
+          const status = data.status === 'empty' ? 'empty' : 'ok'
+          const addressNote = data.urlSaved === false
+            ? `本次使用地址与已保存地址不同：本次 ${stringValue(data.url).trim() || '未填写'}，已保存 ${stringValue(data.savedUrl).trim() || '未保存'}`
+            : ''
+          if (status === 'empty') {
+            const suggestedUrl = stringValue(data.suggestedUrl).trim()
+            const parts = [stringValue(data.message).trim() || '没有从页面解析到价格']
+            if (suggestedUrl !== '') parts.push(`试试：${suggestedUrl}`)
+            if (addressNote !== '') parts.push(addressNote)
+            setFetchState({
+              kind: 'empty',
+              message: parts.join('；'),
+              provider: providerId,
+              suggestedUrl,
+            })
+            return
+          }
+          const parts = []
+          const responseMessage = stringValue(data.message).trim()
+          if (responseMessage !== '') parts.push(responseMessage)
+          parts.push(action === 'ai'
+            ? `AI 查出 ${mergedCount} 个模型价格，记得保存`
+            : (mergedCount === 0
+              ? '该供应商当前没有可用模型（角色里没配），请先在上方角色配置里选择模型'
+              : `已更新 ${mergedCount} 个模型价格`))
+          const perCall = Number.isSafeInteger(data.stats?.perCall) && data.stats.perCall > 0
+            ? data.stats.perCall
+            : 0
+          const unpriced = Number.isSafeInteger(data.stats?.unpriced) && data.stats.unpriced > 0
+            ? data.stats.unpriced
+            : 0
+          if (perCall > 0 || unpriced > 0) {
+            parts.push(`另有 ${perCall} 个按次计价、${unpriced} 个没有按 token 单价`)
+          }
+          if (addressNote !== '') parts.push(addressNote)
+          setFetchState({ kind: 'ok', message: parts.join('；') })
         } catch (error) {
           setFetchState({
             kind: 'error',
@@ -1280,6 +1333,8 @@ window.__ModuleLoader__.load({
           payload = buildPayload(
             roles,
             routerEnabled,
+            autoVerifyEnabled,
+            autoVerifyMaxRetries,
             dailyLimit,
             billingForRoles(billing, roles),
           )
@@ -1928,13 +1983,37 @@ window.__ModuleLoader__.load({
               { style: styles.note },
               '分组倍率默认填 1；按供应商实际提供的倍率调整。',
             ),
-            h('div', { style: styles.note }, '「获取价格」和「AI 查价」都使用已保存的价格页地址；改了地址请先保存。'),
+            h('div', { style: styles.note }, '地址会随请求直接使用，点保存才会记住。'),
             fetchState === null
               ? null
               : h(
                 'div',
-                { style: fetchState.kind === 'ok' ? styles.successNote : styles.errorNote },
-                fetchState.message,
+                {
+                  style: {
+                    ...(fetchState.kind === 'empty'
+                      ? styles.warnNote
+                      : (fetchState.kind === 'ok' ? styles.successNote : styles.errorNote)),
+                    display: 'flex',
+                    alignItems: 'flex-start',
+                    gap: 8,
+                    flexWrap: 'wrap',
+                  },
+                },
+                h('span', { style: { flex: '1 1 220px' } }, fetchState.message),
+                fetchState.kind === 'empty' && stringValue(fetchState.suggestedUrl).trim() !== ''
+                  ? h('button', {
+                    type: 'button',
+                    disabled: controlsDisabled,
+                    onClick: () => {
+                      patchProvider(fetchState.provider, { pricingUrl: fetchState.suggestedUrl })
+                      setFetchState({ kind: 'ok', message: '已填入建议地址，点保存才会记住' })
+                    },
+                    style: {
+                      ...styles.secondaryButton,
+                      ...(controlsDisabled ? styles.disabledControl : {}),
+                    },
+                  }, '用这个地址')
+                  : null,
               ),
             h('h5', { style: { ...styles.subsectionTitle, marginTop: 14 } }, '模型价格'),
             h(
@@ -1995,6 +2074,49 @@ window.__ModuleLoader__.load({
                   '用「快速回答」的模型判断；会多一次很便宜的调用。关闭则不判断。',
                 ),
               ),
+            ),
+            h(
+              'label',
+              { style: styles.optionRow },
+              h('input', {
+                type: 'checkbox',
+                checked: autoVerifyEnabled,
+                disabled: controlsDisabled,
+                onChange: (event) => {
+                  setAutoVerifyEnabled(event.target.checked)
+                  setSaveState(null)
+                },
+                style: styles.checkbox,
+              }),
+              h(
+                'span',
+                { style: styles.optionText },
+                h('span', { style: styles.optionLabel }, '改动文件后自动用「复核」模型核实'),
+                h(
+                  'span',
+                  { style: styles.optionDescription },
+                  '仅在工作模型改动文件时于回合结束前触发，用真实 diff 和命令结果复核；未通过会打回返工，主模型本身就是复核模型时自动跳过。',
+                ),
+              ),
+            ),
+            h(
+              'label',
+              { style: styles.optionRow },
+              h('span', { style: styles.optionLabel }, '自动核实最多返工次数'),
+              h('input', {
+                type: 'number',
+                min: 1,
+                max: 5,
+                step: 1,
+                value: autoVerifyMaxRetries,
+                disabled: controlsDisabled || !autoVerifyEnabled,
+                'aria-label': '自动核实最多返工次数',
+                onChange: (event) => {
+                  setAutoVerifyMaxRetries(event.target.value)
+                  setSaveState(null)
+                },
+                style: controlStyle({ width: 120, flex: '0 0 120px' }),
+              }),
             ),
             h(
               'label',

@@ -1,6 +1,6 @@
 {
   "name": "dsh-role-router",
-  "version": "0.1.1",
+  "version": "0.2.0",
   "description": "DSH plugin for assigning models to five roles, with routing hints, usage analytics, and configurable local billing.",
   "license": "MIT",
   "author": "Asta Zhao",
@@ -24,7 +24,10 @@
     "llm"
   ],
   "engines": {
-    "dsh": ">=0.2.2-rc.1 <0.3.0"
+    "dsh": ">=0.3.0-rc.4 <0.4.0-0"
+  },
+  "peerDependencies": {
+    "@deepseek-ai/dsh-tools": ">=0.3.0-rc.4 <0.4.0-0"
   },
   "type": "module",
   "exports": {
@@ -34,7 +37,7 @@
     "./icon": "./icon.svg"
   },
   "files": [
-    "lib/index.js",
+    "lib",
     "client.js",
     "cordis.patch.yml",
     "locale/*.json",
