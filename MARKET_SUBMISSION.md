@@ -24,9 +24,9 @@ English: Assign different models to five DSH roles, with routing hints, local us
 ## 补充信息
 
 - Logo：`icon.svg`；市场截图可另放 `docs/market/logo.png`。
-- 已测试 DSH `0.3.0-rc.4`（Linux/Ubuntu，Node 24）。
+- 已测试 DSH `0.4.0-rc.1`（Linux/Ubuntu，Node 24）。
 - 许可证：MIT。
-- DSH 版本要求：`engines.dsh` 为 `>=0.3.0-rc.4 <0.4.0-0`。
+- DSH 版本要求：`engines.dsh` 为 `>=0.3.0-rc.4 <0.4.0-0 || >=0.4.0-rc.1 <0.5.0-0`。
 - 数据行为：配置、用量和会话开关只写入本地 JSON；默认目录 `~/.dsh/model-roles`，可通过 `DSH_MODEL_ROLES_DIR` 修改。
 - 网络行为：只向用户配置的模型供应商发起调用；价格页抓取仅在用户点击按钮或调用 `billing` 工具时发生。
 - 无遥测、不上传使用记录。

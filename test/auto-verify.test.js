@@ -229,6 +229,177 @@ test('skips auto-verify when current main model already matches review model', a
   assert.equal(called, false)
 })
 
+test('uses workingDirectory.get(session) as cwd when triggering auto-verify', async () => {
+  const session = makeSession({ header: { cwd: '/tmp/header-repo' } })
+  const agent = makeAgent(session)
+  const tracker = createTurnVerifyTracker({ runGit: async () => '' })
+  const requestedServices = []
+  const getCalls = []
+  const serviceCwd = '/tmp/service-repo'
+  const ctx = {
+    get(name) {
+      requestedServices.push(name)
+      return {
+        get(sessionArg) {
+          getCalls.push(sessionArg)
+          return serviceCwd
+        },
+      }
+    },
+  }
+
+  tracker.observeSessionEvent(session, { type: 'turn/start', data: { turn: 1 } })
+  tracker.observeSessionEvent(session, {
+    type: 'tool/call',
+    data: { callId: 'e1', name: 'edit', arguments: '{"file_path":"a.js"}' },
+  })
+  tracker.observeSessionEvent(session, {
+    type: 'tool/result',
+    data: { message: { callId: 'e1', content: [{ type: 'text', text: 'ok' }] } },
+  })
+
+  const gitCalls = []
+  let reviewCalls = 0
+  const steered = await runAutoVerifyOnTurnStopping({
+    ctx,
+    agent,
+    tracker,
+    readSettings: async () => ({
+      autoVerify: { enabled: true, maxRetries: 2 },
+      review: { provider: 'xinliu-openai', model: 'gpt-6.2-astra' },
+    }),
+    sessionRolesEnabled: async () => true,
+    isConfiguredRole: (role) => Boolean(role?.provider && role?.model),
+    consumeDailyRoleCall: async () => {},
+    callReviewModel: async () => {
+      reviewCalls += 1
+      return '{"verdict":"PASS","summary":"ok","issues":[]}'
+    },
+    reportWarning: () => {},
+    runGit: async (cwd, args) => {
+      gitCalls.push({ cwd, args })
+      if (args[0] === 'status') return ' M a.js\n'
+      if (args[0] === 'diff') return 'diff --git a/a.js b/a.js\n+fixed\n'
+      return ''
+    },
+  })
+
+  assert.equal(steered, false)
+  assert.equal(reviewCalls, 1)
+  assert.deepEqual(requestedServices, ['workingDirectory'])
+  assert.equal(getCalls.length, 1)
+  assert.equal(getCalls[0], session)
+  assert.ok(gitCalls.length >= 2)
+  assert.ok(gitCalls.every((call) => call.cwd === serviceCwd))
+  assert.deepEqual(gitCalls.map((call) => call.args[0]), ['status', 'diff'])
+})
+
+test('falls back to session.header.cwd when workingDirectory is missing, empty, or throws', async () => {
+  const headerCwd = '/tmp/header-fallback'
+  const cases = [
+    { name: 'missing service', ctx: {} },
+    { name: 'empty result', ctx: { get: () => ({ get: () => '' }) } },
+    { name: 'blank result', ctx: { get: () => ({ get: () => '   ' }) } },
+    { name: 'service error', ctx: { get: () => ({ get: () => { throw new Error('unavailable') } }) } },
+  ]
+
+  for (const { name, ctx } of cases) {
+    const session = makeSession({ header: { cwd: headerCwd } })
+    const agent = makeAgent(session)
+    const tracker = createTurnVerifyTracker({ runGit: async () => '' })
+    const gitCalls = []
+
+    tracker.observeSessionEvent(session, { type: 'turn/start', data: { turn: 1 } })
+    tracker.observeSessionEvent(session, {
+      type: 'tool/call',
+      data: { callId: 'e1', name: 'edit', arguments: '{"file_path":"a.js"}' },
+    })
+    tracker.observeSessionEvent(session, {
+      type: 'tool/result',
+      data: { message: { callId: 'e1', content: [{ type: 'text', text: 'ok' }] } },
+    })
+
+    const steered = await runAutoVerifyOnTurnStopping({
+      ctx,
+      agent,
+      tracker,
+      readSettings: async () => ({
+        autoVerify: { enabled: true, maxRetries: 2 },
+        review: { provider: 'xinliu-openai', model: 'gpt-6.2-astra' },
+      }),
+      sessionRolesEnabled: async () => true,
+      isConfiguredRole: (role) => Boolean(role?.provider && role?.model),
+      consumeDailyRoleCall: async () => {},
+      callReviewModel: async () => '{"verdict":"PASS","summary":"ok","issues":[]}',
+      reportWarning: () => {},
+      runGit: async (cwd, args) => {
+        gitCalls.push({ cwd, args })
+        if (args[0] === 'status') return ' M a.js\n'
+        if (args[0] === 'diff') return 'diff --git a/a.js b/a.js\n+fixed\n'
+        return ''
+      },
+    })
+
+    assert.equal(steered, false, name)
+    assert.equal(gitCalls.length, 2, name)
+    assert.ok(gitCalls.every((call) => call.cwd === headerCwd), name)
+  }
+})
+
+test('resolves cwd without accessing wd.current', async () => {
+  const session = makeSession({ header: { cwd: '/tmp/header-repo' } })
+  const agent = makeAgent(session)
+  const tracker = createTurnVerifyTracker({ runGit: async () => '' })
+  const serviceCwd = '/tmp/service-repo'
+  let currentAccessed = false
+  const service = {
+    get: () => serviceCwd,
+  }
+  Object.defineProperty(service, 'current', {
+    get() {
+      currentAccessed = true
+      throw new Error('wd.current 不应被访问')
+    },
+  })
+
+  tracker.observeSessionEvent(session, { type: 'turn/start', data: { turn: 1 } })
+  tracker.observeSessionEvent(session, {
+    type: 'tool/call',
+    data: { callId: 'e1', name: 'edit', arguments: '{"file_path":"a.js"}' },
+  })
+  tracker.observeSessionEvent(session, {
+    type: 'tool/result',
+    data: { message: { callId: 'e1', content: [{ type: 'text', text: 'ok' }] } },
+  })
+
+  const gitCalls = []
+  const steered = await runAutoVerifyOnTurnStopping({
+    ctx: { get: (name) => (name === 'workingDirectory' ? service : undefined) },
+    agent,
+    tracker,
+    readSettings: async () => ({
+      autoVerify: { enabled: true, maxRetries: 2 },
+      review: { provider: 'xinliu-openai', model: 'gpt-6.2-astra' },
+    }),
+    sessionRolesEnabled: async () => true,
+    isConfiguredRole: (role) => Boolean(role?.provider && role?.model),
+    consumeDailyRoleCall: async () => {},
+    callReviewModel: async () => '{"verdict":"PASS","summary":"ok","issues":[]}',
+    reportWarning: () => {},
+    runGit: async (cwd, args) => {
+      gitCalls.push({ cwd, args })
+      if (args[0] === 'status') return ' M a.js\n'
+      if (args[0] === 'diff') return 'diff --git a/a.js b/a.js\n+fixed\n'
+      return ''
+    },
+  })
+
+  assert.equal(steered, false)
+  assert.equal(currentAccessed, false)
+  assert.equal(gitCalls.length, 2)
+  assert.ok(gitCalls.every((call) => call.cwd === serviceCwd))
+})
+
 test('fail-open when review model throws or daily limit is reached', async () => {
   const tracker = createTurnVerifyTracker({ runGit: async () => '' })
   const session = makeSession()

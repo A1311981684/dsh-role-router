@@ -66,7 +66,7 @@ dsh plugin --profile <profile> add dsh-role-router
 
 ## 兼容性
 
-- DSH：`>=0.3.0-rc.4 <0.4.0-0`
+- DSH：`>=0.3.0-rc.4 <0.4.0-0 || >=0.4.0-rc.1 <0.5.0-0`
 - Node：随 DSH 提供的运行时版本
 - 界面与说明目前仅中文，面向中文用户，不承诺 i18n。
 
